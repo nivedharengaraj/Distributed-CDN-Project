@@ -1,6 +1,7 @@
 """M3 owns the replicated image catalog and publication results."""
 
 from dataclasses import dataclass
+from threading import Lock
 
 from edge.models import ImageRecord, PublishResponse
 
@@ -32,6 +33,48 @@ class PublicationUnavailable(Exception):
 
 class PublicationOutcomeUnknown(Exception):
     """The edge could not confirm the outcome after attempting publication."""
+
+
+class CatalogState:
+    """Locally applied metadata and deterministic publication rules."""
+
+    def __init__(self) -> None:
+        self._lock = Lock()
+        self._records: dict[str, ImageRecord] = {}
+        self._revision = 0
+
+    def get_snapshot(self) -> CatalogSnapshot:
+        with self._lock:
+            return CatalogSnapshot(
+                revision=self._revision,
+                images=tuple(record.model_copy() for record in self._records.values()),
+            )
+
+    def get_for_requested_version(
+        self, image_id: str, version: int
+    ) -> ImageRecord | None:
+        with self._lock:
+            record = self._records.get(image_id)
+            if record is None or record.version != version:
+                return None
+            return record.model_copy()
+
+    def apply_publication(
+        self, record: ImageRecord, expected_version: int | None
+    ) -> PublishResponse:
+        with self._lock:
+            current = self._records.get(record.id)
+            if current is None:
+                if expected_version is not None or record.version != 1:
+                    raise VersionConflict("New images require version 1 and no expected version.")
+            elif expected_version != current.version or record.version != current.version + 1:
+                raise VersionConflict(
+                    f"Expected version {current.version} and replacement version {current.version + 1}."
+                )
+
+            self._records[record.id] = record.model_copy()
+            self._revision += 1
+            return PublishResponse(id=record.id, version=record.version, revision=self._revision)
 
 
 class Catalog:
