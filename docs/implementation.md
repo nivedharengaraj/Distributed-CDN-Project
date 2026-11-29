@@ -54,7 +54,15 @@ A successful response confirms application and includes the resulting revision.
 | M2 · Cache | `get_local_only(image_id, version)` | Returns a previously verified local copy for that exact version or a miss. Makes zero outbound requests. |
 | M4 · API | Route handlers | Translate component results into HTTP responses. The public media handler looks up metadata for the exact requested version before resolving bytes. |
 
-M2 can develop against example `ImageRecord` instances. M4 can use fake catalog and cache implementations to wire the routes. M3 will choose the PySyncObj callback integration after the feasibility test.
+M2 can develop against example `ImageRecord` instances. M4 can use fake catalog and cache implementations to wire the routes. The catalog uses PySyncObj's synchronous apply confirmation with a bounded wait.
+
+## FastAPI catalog integration
+
+- Each app process starts one `RaftCatalog` in its lifespan and closes it on shutdown. Run one Uvicorn worker per edge. Importing the app or generating its OpenAPI schema does not start Raft.
+- Start each process with `NODE_ID` set to its own ID and the same three-node JSON config. `CLUSTER_CONFIG_PATH` defaults to `infra/cluster.local.json`. `RAFT_BIND_ADDRESS` optionally overrides the local Raft listener while keeping the advertised address in the cluster config. Use the local interface address when these differ.
+- The synchronous publication handler waits for application without blocking the FastAPI event loop. The publisher sends the request to the currently reported leader. A follower returns `publication_unavailable`. Timeout or loss of confirmation after attempting submission maps to `publication_outcome_unknown`.
+- The gallery reads one local snapshot. Media does an exact-version catalog lookup. Until the image cache is wired, a known version returns `503` and an absent version returns `404`. The gallery shell and cache-only peer route are separate integration work.
+- This milestone keeps catalog and Raft state in memory. Restart recovery remains outside the verified behavior.
 
 ## HTTP contract
 
@@ -69,6 +77,8 @@ M2 can develop against example `ImageRecord` instances. M4 can use fake catalog 
 | `POST /admin/publish` | Returns `200` with `id`, `version`, and `revision` after confirmed application, `409` for a version conflict, and `422` for malformed input. Returns `503` with a machine-readable code for temporary unavailability or an unknown outcome. |
 
 Use `publication_unavailable` when the edge knows it could not submit the request, for example when there is no known leader before submission. Use `publication_outcome_unknown` when the edge cannot confirm the outcome, for example after a timeout while awaiting application. The publisher checks the catalog before retrying. A lagging replica that has yet to show the change cannot establish that the operation failed.
+
+The `503` body uses FastAPI's error shape, for example `{"detail":{"code":"publication_outcome_unknown","message":"Raft did not confirm the publication outcome."}}`. Clients branch on `detail.code`. The message is for humans.
 
 ### Example gallery response
 
