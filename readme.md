@@ -2,7 +2,7 @@
 
 A Distributed Systems course project that uses image delivery to demonstrate peer communication, shared state, and consensus. The Scope 1 prototype is designed to run the same FastAPI application on three edge nodes. Each edge holds a local image cache and a replica of the image catalog.
 
-**Current status.** The repository contains the project scaffold, shared schemas, configuration templates, and a smoke test. The FastAPI routes are registered and their placeholder handlers return `501`. Cache retrieval, Raft replication, image publishing, and gallery rendering are planned implementation work.
+**Current status.** The FastAPI catalog API and Raft replication have been verified on three VirtualBox guests. Origin staging, cache byte delivery, and the browser gallery are separate integration work.
 
 ## Architecture
 
@@ -14,7 +14,7 @@ Each gallery response reflects the serving edge's locally applied catalog, so vi
 
 ## Local development
 
-The scaffold targets **Python 3.10**. From the repository root, create a virtual environment, install the pinned dependencies, and run the test suite.
+The project targets **Python 3.10**. From the repository root, create a virtual environment, install the pinned dependencies, and run the test suite.
 
 **Windows PowerShell**
 
@@ -32,7 +32,7 @@ python3.10 -m venv .venv
 .venv/bin/python -m pytest
 ```
 
-The smoke test imports the FastAPI app and checks that it registers the agreed routes.
+The suite checks route registration, catalog rules, and HTTP publication backed by three local Raft peers.
 
 ## Repository guide
 
@@ -43,4 +43,11 @@ The smoke test imports the FastAPI app and checks that it registers the agreed r
 | Shared schemas and replicated catalog | `edge/models.py`, `edge/catalog.py`, `tests/test_catalog.py` | M3 |
 | FastAPI routes, gallery, and integration | `edge/main.py`, `frontend/`, `tests/test_integration.py` | M4 |
 
-The [implementation agreements](docs/implementation.md#shared-image-and-publication-models) describe the data models, component interfaces, and HTTP contract. The [Scope 1 scenarios](scope1_scenarios.md#6-minimal-acceptance-checklist) describe the intended demo, including catalog agreement, version updates, and local, peer, and origin retrieval. [Video support](scope2_video_extension%20%281%29.md) is an optional extension. The [large-scale architecture](scope3_global_architecture.md) is a design exercise.
+See the [Scope 1 scenarios](scope1_scenarios.md#6-minimal-acceptance-checklist) for the demo acceptance checks. [Video support](scope2_video_extension%20%281%29.md) is an optional extension. The [large-scale architecture](scope3_global_architecture.md) is a design exercise.
+
+## Documentation
+
+1. [Team setup guide](docs/1-team-setup-guide.md) for development and the shared laptop VM test.
+2. [Implementation agreements](docs/2-implementation.md) for data models, component interfaces, and HTTP behavior.
+3. [University VM verification](docs/3-vm-setup-verification.md) for the November 25 scaffold, peer TCP, and origin checks on the earlier testbed.
+4. [Three-VM catalog rehearsal](docs/4-three-vm-catalog-rehearsal.md) for the November 29 setup commands and results. All six peer HTTP checks passed, the three guests elected a leader, and all replicas converged at version 2 and revision 2 after rejecting a stale publication.

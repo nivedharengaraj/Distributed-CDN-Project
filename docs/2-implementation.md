@@ -1,6 +1,6 @@
 # Scope 1 implementation agreements
 
-The prototype uses one FastAPI edge application on three university VMs. Each edge has its own filesystem cache and a locally applied PySyncObj/Raft catalog replica. Raft orders catalog metadata updates. Edges retrieve image bytes from their own cache, the other two edges, or the origin. The initial deployment puts the origin and Nginx on VM 1, subject to the VM checks below.
+The prototype runs the same FastAPI edge application on three Linux VMs. Each edge has a locally applied PySyncObj/Raft catalog replica. Raft orders catalog metadata updates. The planned byte delivery path reads from the edge's own cache, the other two edges, or the origin. M1 coordinates origin and Nginx placement for the shared laptop test.
 
 ## Shared image and publication models
 
@@ -102,6 +102,8 @@ The cluster configuration has three entries named `edge-a`, `edge-b`, and `edge-
 
 [`infra/cluster.example.json`](../infra/cluster.example.json) shows the schema with example IP addresses. Use `infra/cluster.local.json` for deployment addresses. `origin_base_url` points to the origin HTTP root, and clients append `/objects/` and the record's `origin_key` to build the object URL.
 
-The development baseline is Python 3.10. VM 1 reports Python 3.10.12. Record the versions on VMs 2 and 3 during setup and verify the pins in `requirements.txt` in a virtual environment on each VM.
+The development baseline is Python 3.10 with the pins in `requirements.txt`. The shared test and demonstration use local Linux VMs on separate laptops connected to the team hotspot. Follow the [team setup guide](1-team-setup-guide.md) for deployment checks.
 
-The proposed ports are `8000` for edge HTTP, `4321` for Raft, `9000` for the origin, and `8080` for Nginx. M1 verifies the VM tools and permitted listening ports, then checks direct TCP reachability from each VM to both peers. M3 verifies the selected Python and PySyncObj combination and demonstrates one metadata operation applying on all three VMs. The VM 1 origin and Nginx are supporting processes, and the browser reaches Nginx through an SSH tunnel.
+The planned ports are `8000` for edge HTTP, `4321` for Raft, `9000` for the origin, and `8080` for Nginx. Use peer-reachable addresses agreed for the test. The browser reaches Nginx through its advertised HTTP endpoint.
+
+The [three-VM rehearsal report](4-three-vm-catalog-rehearsal.md) records successful peer readiness checks, leader election, application of two catalog versions, and rejection of a stale publication on three VirtualBox guests.

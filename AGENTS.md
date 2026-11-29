@@ -2,7 +2,7 @@
 
 ## Scope and ownership
 
-- Build the Scope 1 image-gallery prototype. Run the same FastAPI edge app on three nodes, with a local filesystem cache and one PySyncObj/Raft participant per node. Use the [implementation agreements](docs/implementation.md) for API, model, and component contracts.
+- Build the Scope 1 image-gallery prototype. Run the same FastAPI edge app on three nodes, with a local filesystem cache and one PySyncObj/Raft participant per node. Use the [implementation agreements](docs/2-implementation.md) for API, model, and component contracts.
 - Keep changes focused on the requested component. If an interface needs to change, identify the affected members and update the agreed contract with the code.
 
 | Lead | Responsibility | Main files |
@@ -20,7 +20,7 @@
 
 ## Development and verification
 
-- Follow the [team setup guide](docs/team-setup-guide.md). Start feature work from current `main`, work on a feature branch, and share changes through a pull request. Keep code compatible with Python 3.10 and use the dependencies in `requirements.txt`. The VM baseline is Python 3.10.12.
+- Follow the [team setup guide](docs/1-team-setup-guide.md). Start feature work from current `main`, work on a feature branch, and share changes through a pull request. Keep code compatible with Python 3.10 and use the dependencies in `requirements.txt`. The VM baseline is Python 3.10.12.
 - Run `python -m pytest -q` from the repository root using the project virtual environment. Use fixtures or fakes for unfinished components. Report which checks passed and which behavior still needs validation on the VMs.
-- Coordinate shared VM runs with the team. Use one agreed commit across all three nodes and keep cache and Raft state separate per node. Use your own account and checkout for individual VM work.
+- Coordinate shared tests across separate participant laptops and local Linux VMs on the team hotspot. Use one agreed commit and separate cache and Raft state per node. The [three-VM catalog rehearsal](docs/4-three-vm-catalog-rehearsal.md) records the single-laptop verification.
 - Record AI assistance for the course submission as required by the course.
