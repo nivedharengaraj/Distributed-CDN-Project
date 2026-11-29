@@ -1,6 +1,16 @@
+from contextlib import ExitStack
+from socket import socket
+from time import monotonic, sleep
+
 import pytest
 
-from edge.catalog import CatalogSnapshot, CatalogState, VersionConflict
+from edge.catalog import (
+    CatalogSnapshot,
+    CatalogState,
+    PublicationUnavailable,
+    RaftCatalog,
+    VersionConflict,
+)
 from edge.models import ImageRecord, PublishResponse
 
 
@@ -81,3 +91,66 @@ def test_revision_is_shared_and_records_are_isolated_from_callers() -> None:
     assert state.get_snapshot() == CatalogSnapshot(
         revision=2, images=(make_record(1), make_record(1, image_id="lake"))
     )
+
+
+def wait_for(check, message: str) -> None:
+    deadline = monotonic() + 15
+    while monotonic() < deadline:
+        if check():
+            return
+        sleep(0.05)
+    pytest.fail(message)
+
+
+def test_publication_is_applied_on_all_three_raft_peers() -> None:
+    node_ids = ("edge-a", "edge-b", "edge-c")
+    with ExitStack() as sockets:
+        addresses = {}
+        for node_id in node_ids:
+            listener = sockets.enter_context(socket())
+            listener.bind(("127.0.0.1", 0))
+            addresses[node_id] = f"127.0.0.1:{listener.getsockname()[1]}"
+
+    with ExitStack() as cluster:
+        catalogs = {}
+        for node_id in node_ids:
+            catalog = RaftCatalog(node_id, addresses)
+            cluster.callback(catalog.close)
+            catalogs[node_id] = catalog
+
+        def leader_ids() -> list[str]:
+            statuses = {node_id: peer.get_raft_status() for node_id, peer in catalogs.items()}
+            leaders = [node_id for node_id, status in statuses.items() if status.role == "leader"]
+            if len(leaders) == 1 and all(
+                status.ready and status.leader_node_id == leaders[0] for status in statuses.values()
+            ):
+                return leaders
+            return []
+
+        wait_for(leader_ids, "The three Raft peers did not agree on a ready leader.")
+        leader_id = leader_ids()[0]
+        leader = catalogs[leader_id]
+        follower = next(peer for node_id, peer in catalogs.items() if node_id != leader_id)
+        with pytest.raises(PublicationUnavailable):
+            follower.publish(make_record(1), None)
+
+        for version, expected in ((1, None), (2, 1)):
+            record = make_record(version)
+            assert leader.publish(record, expected) == PublishResponse(
+                id="forest", version=version, revision=version
+            )
+            snapshot = CatalogSnapshot(revision=version, images=(record,))
+            wait_for(
+                lambda: all(peer.get_snapshot() == snapshot for peer in catalogs.values()),
+                f"Not all Raft peers applied version {version}.",
+            )
+
+        with pytest.raises(VersionConflict):
+            leader.publish(make_record(2, digest="b" * 64), 1)
+        other = make_record(1, image_id="lake")
+        assert leader.publish(other, None) == PublishResponse(id="lake", version=1, revision=3)
+        final = CatalogSnapshot(revision=3, images=(make_record(2), other))
+        wait_for(
+            lambda: all(peer.get_snapshot() == final for peer in catalogs.values()),
+            "Raft peers diverged or stopped applying publications after the conflict.",
+        )
