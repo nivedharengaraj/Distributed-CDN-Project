@@ -46,7 +46,7 @@ Create a separate `.venv` in each environment. The test suite checks route regis
 | M1 | Cluster configuration, startup, origin, and proxy in `edge/config.py`, `infra/`, and `scripts/` |
 | M2 | Cache and image retrieval in `edge/cache.py` |
 | M3 | Shared models and replicated catalog in `edge/models.py` and `edge/catalog.py` |
-| Member 4: Ebube Onuorah | Development of application routes, gallery, dashboard, logging and metrics aggregation, application/integration tests and evaluation, including component integration and validation |
+| M4 | API, gallery, dashboard, metrics and integration tests in `edge/main.py`, `edge/metrics.py`, `edge/monitoring.py`, `frontend/` and `scripts/evaluate.py` |
 
 ## 3. Configure the shared laptop test
 
