@@ -1,6 +1,6 @@
 # Team setup guide
 
-Use the same Python 3.10 project and pinned dependencies on Windows and in Linux. Develop on your workstation or use one local Linux VM from the start. For the November 30 integration test and the demonstration, each participant brings their own laptop with a local Linux VM and joins the team's private hotspot. The three edge roles run on separate guests. M1 coordinates which machines serve the origin and Nginx, the reachable addresses, and who starts each service.
+Use Python 3.10 and the same pinned dependencies on Windows and Linux, whether you develop on your workstation or in a local Linux VM. For the November 30 integration test and the demonstration, each participant brings their own laptop with a local Linux VM and joins the team's private hotspot. The three edge roles run on separate guests. M1 coordinates which machines serve the origin and Nginx, the reachable addresses, and who starts each service.
 
 ## 1. Prepare a checkout
 
@@ -12,7 +12,7 @@ cd distributed-cdn
 git status --short --branch
 ```
 
-Start new feature work from current `main`. Preserve uncommitted changes before switching branches. Use Git to share commits between your workstation and the VM, and record `git rev-parse HEAD` before a shared test.
+Start new feature work from current `main`, preserving any uncommitted changes before switching branches. Use Git to share commits between your workstation and the VM, and record `git rev-parse HEAD` before a shared test.
 
 **Windows PowerShell** with Python 3.10 installed:
 
@@ -32,7 +32,7 @@ python3.10 -m venv .venv
 .venv/bin/python -m pytest -q
 ```
 
-Create a separate `.venv` in each environment. The test suite checks route registration, catalog behavior, and publication across three local Raft peers. The deployed cluster has separate network checks. The [implementation agreements](2-implementation.md) describe the shared Python and HTTP interfaces.
+Create a separate `.venv` in each environment. The test suite checks route registration, catalog behavior and publication across three local Raft peers, while separate network checks verify the deployed cluster. The [implementation agreements](2-implementation.md) describe the shared Python and HTTP interfaces.
 
 ## 2. Prepare one local Linux VM
 
@@ -46,7 +46,7 @@ Create a separate `.venv` in each environment. The test suite checks route regis
 | M1 | Cluster configuration, startup, origin, and proxy in `edge/config.py`, `infra/`, and `scripts/` |
 | M2 | Cache and image retrieval in `edge/cache.py` |
 | M3 | Shared models and replicated catalog in `edge/models.py` and `edge/catalog.py` |
-| M4 | API, gallery, and integration in `edge/main.py`, `frontend/`, and `tests/test_integration.py` |
+| Member 4: Ebube Onuorah | Development of application routes, gallery, dashboard, logging and metrics aggregation, application/integration tests and evaluation, including component integration and validation |
 
 ## 3. Configure the shared laptop test
 

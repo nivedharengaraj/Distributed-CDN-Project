@@ -1,15 +1,114 @@
 <!doctype html>
 <html lang="en">
 <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Image Gallery</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fieldnotes — Distributed Gallery</title>
+  <style>
+    :root{color-scheme:light;--ink:#16342c;--muted:#52665e;--paper:#f4f5ef;--line:#d6dfd4;--accent:#205b43}
+    *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 system-ui,sans-serif}
+    header,main,footer{max-width:1220px;margin:auto;padding:28px clamp(20px,5vw,64px)}
+    header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line)}
+    .brand{font-weight:750;letter-spacing:-.04em;font-size:23px}.tag{font-size:12px;text-transform:uppercase;letter-spacing:.16em;color:var(--muted)}
+    h1{font:clamp(42px,7vw,80px)/1.05 Georgia,serif;letter-spacing:-.04em;max-width:760px;margin:24px 0}
+    .intro{max-width:640px;color:var(--muted)}.toolbar{margin:38px 0 24px;display:flex;gap:20px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+    .metadata{display:flex;gap:10px;flex-wrap:wrap}.pill{border:1px solid var(--line);padding:6px 12px;border-radius:24px;font-size:13px}
+    button{font:inherit;cursor:pointer;border:1px solid var(--accent);background:var(--accent);color:white;border-radius:6px;padding:9px 20px}
+    button:disabled{opacity:.55;cursor:wait}button:focus-visible,a:focus-visible{outline:3px solid #bd701e;outline-offset:4px}
+    #message{padding:24px 0;color:var(--muted)}#message[data-state=error]{color:#963b22}
+    #gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:28px}
+    figure{margin:0;background:#fff;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+    .frame{aspect-ratio:4/3;display:grid;place-items:center;background:#e6ebe2;position:relative}
+    img{width:100%;height:100%;object-fit:cover;display:block}.image-error{padding:24px;text-align:center;color:var(--muted);font-size:14px}
+    [hidden]{display:none!important}figcaption{padding:18px 20px}h2{font-size:18px;margin:0 0 4px;overflow-wrap:anywhere}.version{font:12px ui-monospace,monospace;color:var(--muted)}
+    footer{color:var(--muted);font-size:13px;border-top:1px solid var(--line);margin-top:64px;display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
+    a{color:var(--accent)}
+  </style>
 </head>
 <body>
-    <main>
-        <h1>Image Gallery</h1>
-        <!-- M4 will fetch /api/gallery and render titles and versioned image URLs here. -->
-        <div id="gallery"></div>
-    </main>
+  <header><span class="brand">Fieldnotes<span aria-hidden="true"> /</span></span><span class="tag">Distributed systems lab</span></header>
+  <main>
+    <p class="tag">One collection · Three edges</p>
+    <h1>A shared view.<br>A local perspective.</h1>
+    <p class="intro">An image gallery delivered by a small distributed CDN. Each request reads one edge’s catalog; image files are resolved independently through the cache network.</p>
+    <div class="toolbar">
+      <div class="metadata" aria-label="Catalog details"><span class="pill" id="node">Node —</span><span class="pill" id="revision">Revision —</span><span class="pill" id="count">Images —</span></div>
+      <button id="refresh" type="button">Refresh gallery</button>
+    </div>
+    <div id="message" role="status" aria-live="polite">Loading the collection…</div>
+    <section id="gallery" aria-label="Image collection" aria-busy="true"></section>
+    <noscript>This gallery needs JavaScript to fetch the live catalog.</noscript>
+  </main>
+  <footer><span>Scope 1 / Image delivery prototype</span><span>Replicas may briefly show different revisions. Refresh to check again.</span></footer>
+  <script>
+    const gallery = document.getElementById('gallery');
+    const message = document.getElementById('message');
+    const refresh = document.getElementById('refresh');
+
+    function imageCard(record) {
+      const card = document.createElement('figure');
+      const frame = document.createElement('div');
+      frame.className = 'frame';
+      const image = document.createElement('img');
+      image.alt = record.title;
+      image.loading = 'lazy';
+      const fallback = document.createElement('div');
+      fallback.className = 'image-error';
+      fallback.textContent = 'Image unavailable on this edge. The catalog may be catching up, or image delivery may be unavailable. Refresh to retry.';
+      fallback.hidden = true;
+      image.addEventListener('error', () => { image.hidden = true; fallback.hidden = false; });
+      const url = new URL(record.url, window.location.origin);
+      if (url.origin !== window.location.origin || !url.pathname.startsWith('/media/')) {
+        throw new Error('The catalog returned an invalid media URL.');
+      }
+      image.src = record.url;
+      frame.append(image, fallback);
+      const caption = document.createElement('figcaption');
+      const title = document.createElement('h2');
+      title.textContent = record.title;
+      const version = document.createElement('span');
+      version.className = 'version';
+      version.textContent = `${record.id} / v${record.version}`;
+      caption.append(title, version);
+      card.append(frame, caption);
+      return card;
+    }
+
+    async function loadGallery() {
+      refresh.disabled = true;
+      gallery.setAttribute('aria-busy', 'true');
+      gallery.replaceChildren();
+      message.hidden = false;
+      message.dataset.state = 'loading';
+      message.textContent = 'Loading the collection…';
+      document.getElementById('node').textContent = 'Node —';
+      document.getElementById('revision').textContent = 'Revision —';
+      document.getElementById('count').textContent = 'Images —';
+      try {
+        const response = await fetch('/api/gallery', {cache: 'no-store', signal: AbortSignal.timeout(8000)});
+        if (!response.ok) throw new Error(`Gallery request failed (HTTP ${response.status}).`);
+        const data = await response.json();
+        if (!Array.isArray(data.images) || typeof data.node_id !== 'string' || !Number.isInteger(data.revision)) {
+          throw new Error('The gallery response could not be read.');
+        }
+        const cards = data.images.map(imageCard);
+        gallery.replaceChildren(...cards);
+        document.getElementById('node').textContent = `Node ${data.node_id}`;
+        document.getElementById('revision').textContent = `Revision ${data.revision}`;
+        document.getElementById('count').textContent = `${cards.length} images`;
+        message.dataset.state = cards.length ? 'ready' : 'empty';
+        message.textContent = cards.length ? '' : 'The collection is empty. Publish an image through the current leader to begin.';
+        message.hidden = cards.length > 0;
+      } catch (error) {
+        message.dataset.state = 'error';
+        message.textContent = `${error.message} Select Refresh gallery to try again.`;
+      } finally {
+        refresh.disabled = false;
+        gallery.setAttribute('aria-busy', 'false');
+      }
+    }
+    refresh.addEventListener('click', loadGallery);
+    loadGallery();
+  </script>
 </body>
 </html>

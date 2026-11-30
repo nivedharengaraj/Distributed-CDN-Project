@@ -2,7 +2,7 @@
 
 A Distributed Systems course project that uses image delivery to demonstrate peer communication, shared state, and consensus. The Scope 1 prototype is designed to run the same FastAPI application on three edge nodes. Each edge holds a local image cache and a replica of the image catalog.
 
-**Current status.** The FastAPI catalog API and Raft replication have been verified on three VirtualBox guests. Origin staging, cache byte delivery, and the browser gallery are separate integration work.
+**Current status.** Catalog and Raft behavior have been verified separately on three VMs. Member 4 is responsible for developing the application routes, gallery, admin dashboard, logging and metrics aggregation, application/integration tests and evaluation, including component integration and validation within the group's agreed architecture. The recorded combined suite passed 100 tests on both Windows and Ubuntu. The real delivery test uses three processes and a test-only origin; full application delivery through the team publisher and Nginx across three VMs remains pending. See [the implementation guide](docs/5-member-4-implementation.md) for exact results and limitations.
 
 ## Architecture
 
@@ -34,6 +34,8 @@ python3.10 -m venv .venv
 
 The suite checks route registration, catalog rules, and HTTP publication backed by three local Raft peers.
 
+The gallery is served at `/` and the inspection UI at `/admin` on a direct edge URL, with no frontend build required. See the [Member 4 guide](docs/5-member-4-implementation.md) for exact startup commands, the labelled development preview, evaluation, verification results and integration limits. Optional frontend behavior tests use Node.js 18+ built-ins and otherwise report a skip; the application itself needs no Node.js runtime.
+
 ## Repository guide
 
 | Area | Files | Lead |
@@ -41,7 +43,7 @@ The suite checks route registration, catalog rules, and HTTP publication backed 
 | Configuration, origin, and startup | `edge/config.py`, `infra/`, `scripts/`, `origin/objects/` | M1 |
 | Cache and image retrieval | `edge/cache.py`, `tests/test_cache.py` | M2 |
 | Shared schemas and replicated catalog | `edge/models.py`, `edge/catalog.py`, `tests/test_catalog.py` | M3 |
-| FastAPI routes, gallery, and integration | `edge/main.py`, `frontend/`, `tests/test_integration.py` | M4 |
+| Application, frontend, dashboard, metrics, tests and evaluation | `edge/main.py`, `frontend/`, `edge/metrics.py`, `edge/monitoring.py`, application/integration tests, `scripts/evaluate.py` | Member 4: Ebube Onuorah |
 
 See the [Scope 1 scenarios](scope1_scenarios.md#6-minimal-acceptance-checklist) for the demo acceptance checks. [Video support](scope2_video_extension%20%281%29.md) is an optional extension. The [large-scale architecture](scope3_global_architecture.md) is a design exercise.
 
@@ -51,3 +53,5 @@ See the [Scope 1 scenarios](scope1_scenarios.md#6-minimal-acceptance-checklist) 
 2. [Implementation agreements](docs/2-implementation.md) for data models, component interfaces, and HTTP behavior.
 3. [University VM verification](docs/3-vm-setup-verification.md) for the November 25 scaffold, peer TCP, and origin checks on the earlier testbed.
 4. [Three-VM catalog rehearsal](docs/4-three-vm-catalog-rehearsal.md) for the November 29 setup commands and results. All six peer HTTP checks passed, the three guests elected a leader, and all replicas converged at version 2 and revision 2 after rejecting a stale publication.
+5. [Member 4 implementation](docs/5-member-4-implementation.md) for application behavior, tests, evaluation and limitations.
+6. [Member 4 AI-use record](docs/8-member-4-ai-use.md) for the development-assistance record and the distinction between tool assistance, Member 4 responsibility and team decisions.

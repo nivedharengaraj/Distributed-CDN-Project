@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CDN — Node inspection</title>
+<style>
+:root{color-scheme:light}*{box-sizing:border-box}body{background:#f4f5ef;color:#16342c;font:15px/1.6 system-ui,sans-serif;margin:0}main{max-width:1400px;margin:auto;padding:40px clamp(20px,4vw,60px)}
+header{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;border-bottom:1px solid #cfdace;padding-bottom:28px}h1{font:42px Georgia,serif;margin:12px 0}h2{font-size:19px}a{color:#205b43}.eyebrow{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#52665e}button{padding:10px 20px;border:0;border-radius:6px;background:#205b43;color:white;cursor:pointer;font:inherit}button:disabled{opacity:.5}button:focus-visible,a:focus-visible{outline:3px solid #bd701e;outline-offset:4px}
+#message{padding:24px 0}#message[data-state=error]{color:#963b22}.scroll{overflow:auto;border:1px solid #cfdace;background:white;border-radius:8px}table{width:100%;border-collapse:collapse;white-space:nowrap}caption{text-align:left;padding:16px;font-weight:600}th,td{text-align:left;padding:14px 16px;border-bottom:1px solid #e5e9e2}th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#52665e}td:first-child{font-weight:600}.note{color:#52665e;max-width:900px}.summary{padding:20px;background:#e6ebe2;border-radius:8px;margin:24px 0}.unavailable{color:#963b22}section{margin:28px 0}#totals{font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body><main>
+<header><div><span class="eyebrow">Distributed systems lab / Inspection</span><h1>Inside the network.</h1><a href="/">Open the gallery</a></div><button id="refresh" type="button">Refresh status</button></header>
+<p class="note">Live observations from the configured edges. Readiness describes Raft readiness; a node can be reachable while still waiting for a leader. Counters belong to one process and reset when it restarts.</p>
+<div id="message" role="status" aria-live="polite">Loading node status…</div>
+<div class="summary"><strong id="observer">Observer —</strong><div id="totals">No measurements loaded.</div></div>
+<section aria-label="Node status"><div class="scroll"><table><caption>Catalog & consensus</caption><thead><tr><th>Node</th><th>Reachable</th><th>Ready</th><th>Revision</th><th>Raft role</th><th>Known leader</th></tr></thead><tbody id="nodes"></tbody></table></div></section>
+<section aria-label="Request metrics"><div class="scroll"><table><caption>Request counters / responding processes</caption><thead><tr><th>Node</th><th>Gallery</th><th>Images OK</th><th>Images failed</th><th>Local hits</th><th>Peer fetches</th><th>Origin fetches</th><th>Hit ratio</th><th>Image avg ms</th></tr></thead><tbody id="metrics"></tbody></table></div></section>
+<section aria-label="Retrieval timings"><div class="scroll"><table><caption>Cache resolver average ms / successful resolutions</caption><thead><tr><th>Node</th><th>Local</th><th>Peer</th><th>Origin</th><th>Integration</th></tr></thead><tbody id="timings"></tbody></table></div></section>
+<p class="note">Source counters count successful public responses only. Origin fetches count successful origin resolutions, not all origin HTTP attempts. The M2 interface does not expose individual origin attempts, so that count is unavailable. Timings above cover the resolver call; image latency includes serving the response body.</p>
+<p class="note">These are independent snapshots, not an atomic cluster-wide read. This inspection page is intended for direct edge access; the public Nginx gallery does not need admin routes.</p>
+<noscript>Enable JavaScript to inspect live node data.</noscript>
+<script>
+const refresh = document.getElementById('refresh');
+const message = document.getElementById('message');
+function row(target, values) {
+  const tr = document.createElement('tr');
+  for (const value of values) {
+    const td = document.createElement('td');
+    td.textContent = value === null || value === undefined ? 'Unavailable' : String(value);
+    tr.append(td);
+  }
+  document.getElementById(target).append(tr);
+}
+function average(metrics, key) {
+  const value = metrics?.latency_ms?.[key]?.average;
+  return typeof value === 'number' ? value.toFixed(3) : null;
+}
+function cacheState(metrics) {
+  if (!metrics) return 'Metrics unavailable';
+  const configured = typeof metrics.cache_configured === 'boolean' ? metrics.cache_configured : metrics.cache_integrated;
+  if (configured === false) return 'M2 cache not configured';
+  if (configured === true) return 'Configured; readiness unverified';
+  return 'Configuration and readiness unknown';
+}
+async function loadStatus() {
+  refresh.disabled = true;
+  for (const id of ['nodes', 'metrics', 'timings']) document.getElementById(id).replaceChildren();
+  document.getElementById('observer').textContent = 'Observer —';
+  document.getElementById('totals').textContent = 'No measurements loaded.';
+  message.dataset.state = 'loading';
+  message.textContent = 'Loading node status…';
+  try {
+    const response = await fetch('/admin/overview', {cache:'no-store', signal:AbortSignal.timeout(10000)});
+    if (!response.ok) throw new Error(`Status request failed (HTTP ${response.status}).`);
+    const data = await response.json();
+    if (!Array.isArray(data.nodes) || !data.totals) throw new Error('Invalid status response.');
+    document.getElementById('observer').textContent = `Observer ${data.observer_node_id}`;
+    const t = data.totals;
+    document.getElementById('totals').textContent = `${data.metrics_nodes_observed}/${data.metrics_nodes_expected} processes observed · ${t.gallery_requests} gallery requests · ${t.image_successes} successful images · ${t.image_failures} failed images`;
+    for (const node of data.nodes) {
+      const m = node.metrics;
+      row('nodes', [node.node_id, node.available ? 'Yes' : 'Unavailable', node.internal ? (node.internal.ready ? 'Yes' : 'No') : null, node.internal?.revision, node.admin?.role, node.admin?.leader_node_id]);
+      row('metrics', [node.node_id, m?.gallery_requests, m?.image_successes, m?.image_failures, m?.cache_hits, m?.peer_fetches, m?.origin_fetches, typeof m?.cache_hit_ratio === 'number' ? `${(m.cache_hit_ratio * 100).toFixed(1)}%` : null, average(m, 'image')]);
+      row('timings', [node.node_id, average(m,'resolve_local'), average(m,'resolve_peer'), average(m,'resolve_origin'), cacheState(m)]);
+    }
+    const incomplete = data.partial || data.nodes.some(node => !node.available);
+    message.dataset.state = incomplete ? 'partial' : 'ready';
+    message.textContent = incomplete ? 'Partial view: some node status or metrics are unavailable. Showing only observed values.' : 'All configured nodes responded. Refresh to update.';
+  } catch (error) {
+    message.dataset.state = 'error';
+    message.textContent = `${error.message} Select Refresh status to retry.`;
+  } finally { refresh.disabled = false; }
+}
+refresh.addEventListener('click', loadStatus);
+loadStatus();
+</script>
+</main></body>
+</html>

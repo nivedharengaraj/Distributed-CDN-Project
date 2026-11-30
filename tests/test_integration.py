@@ -21,6 +21,9 @@ def test_scaffold_registers_cdn_routes():
         "/internal/status",
         "/admin/status",
         "/admin/publish",
+        "/admin",
+        "/admin/metrics",
+        "/admin/overview",
     }
 
 
@@ -57,7 +60,9 @@ def test_http_publication_reaches_all_three_catalogs(tmp_path, monkeypatch):
         app_instances = {}
         for node_id in nodes:
             monkeypatch.setenv("NODE_ID", node_id)
-            instance = create_app()
+            # This existing test publishes metadata fixtures without staged
+            # objects. Real default-cache delivery is tested separately.
+            instance = create_app(cache_factory=None)
             app_instances[node_id] = instance
             clients[node_id] = stack.enter_context(TestClient(instance))
 
