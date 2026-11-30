@@ -200,9 +200,12 @@ def test_real_origin_peer_local_delivery_and_evaluation(tmp_path):
             overview = client.get(a + '/admin/overview').raise_for_status().json()
             assert overview['metrics_nodes_observed'] == 3 and not overview['partial']
             assert all(node['metrics']['cache_configured'] is True for node in overview['nodes'])
-            assert all(node['metrics']['cache_ready'] is None for node in overview['nodes'])
+            assert all(node['metrics']['cache_ready'] is True for node in overview['nodes'])
+            assert all(node['metrics']['cache_readiness'] == 'ready' for node in overview['nodes'])
             metrics_a = client.get(a + '/admin/metrics').raise_for_status().json()
             assert metrics_a['origin_fetches'] == 1
+            assert metrics_a['origin_requests'] >= 1
+            assert 'origin_requests' not in metrics_a['unavailable']
             assert metrics_a['cache_hits'] >= 1
             assert client.get(c + '/admin/metrics').json()['image_failures'] >= 1
             report.update(label='Real HTTP/Raft/M2 cache with test-only origin; three processes, not three VMs',

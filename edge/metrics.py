@@ -1,4 +1,4 @@
-"""Per-process observations; no inference about failed cache/origin attempts."""
+"""Per-process observations, plus the counters M2's cache reports about itself."""
 
 from collections import Counter
 from logging import getLogger
@@ -36,7 +36,11 @@ class Metrics:
         with self._lock:
             self._timing("resolve_" + source, elapsed_ms)
 
-    def snapshot(self, node_id, cache_integrated):
+    def snapshot(self, node_id, cache_integrated, cache_ready=None, cache_stats=None):
+        """cache_ready and cache_stats come from M2's probes, or None when unavailable."""
+        probed = cache_integrated and isinstance(cache_ready, bool)
+        origin_requests = (cache_stats or {}).get("origin_requests") if cache_integrated else None
+        peer_requests = (cache_stats or {}).get("peer_requests") if cache_integrated else None
         with self._lock:
             requests = {key: self.requests[key] for key in (
                 "gallery_requests", "image_requests", "image_successes", "image_failures",
@@ -48,8 +52,11 @@ class Metrics:
                 "scope": "one process; counters reset on restart",
                 "cache_integrated": cache_integrated,
                 "cache_configured": cache_integrated,
-                "cache_ready": None if cache_integrated else False,
-                "cache_readiness": "unverified" if cache_integrated else "not_configured",
+                "cache_ready": cache_ready if probed else (None if cache_integrated else False),
+                "cache_readiness": (
+                    ("ready" if cache_ready else "not_ready") if probed
+                    else "unverified" if cache_integrated else "not_configured"
+                ),
                 **requests,
                 "cache_hits": self.sources["local"],
                 "peer_fetches": self.sources["peer"],
@@ -58,10 +65,12 @@ class Metrics:
                     self.sources["local"] / requests["image_requests"]
                     if requests["image_requests"] else None
                 ),
-                "origin_requests": None,
+                # Every outbound attempt by the cache, including misses and failures.
+                "origin_requests": origin_requests,
+                "peer_requests": peer_requests,
                 "unavailable": {
-                    "origin_requests": "M2 resolver does not expose individual origin attempts, including failures.",
-                    **({"cache_readiness": "Cache object configured; the current interface has no operational readiness probe."} if cache_integrated else {}),
+                    **({"origin_requests": "The cache did not report its request counters."} if origin_requests is None else {}),
+                    **({"cache_readiness": "The cache did not answer its readiness probe."} if cache_integrated and not probed else {}),
                     **({"cache": "M2 cache factory has not been connected."} if not cache_integrated else {}),
                 },
                 "latency_ms": {
