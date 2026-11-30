@@ -163,10 +163,27 @@ def peer_media(id: str, version: ImageVersion, request: Request):
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Image not cached")
 
 
+def _probe_cache(cache):
+    """Ask M2's cache for readiness and counters; doubles without them report None."""
+    ready = stats = None
+    if cache is not None:
+        try:
+            ready = cache.ready()
+        except (AttributeError, NotImplementedError, OSError):
+            pass
+        try:
+            stats = cache.stats_snapshot()
+        except (AttributeError, NotImplementedError):
+            pass
+    return ready, stats
+
+
 @router.get("/admin/metrics")
 def admin_metrics(request: Request) -> dict:
     """Process counters; successful source resolutions are not origin attempts."""
-    return request.app.state.metrics.snapshot(request.app.state.node_id, request.app.state.cache is not None)
+    cache = request.app.state.cache
+    ready, stats = _probe_cache(cache)
+    return request.app.state.metrics.snapshot(request.app.state.node_id, cache is not None, ready, stats)
 
 
 @router.get("/admin/overview")

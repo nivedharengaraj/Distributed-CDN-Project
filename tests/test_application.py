@@ -307,3 +307,29 @@ def test_cache_shutdown_failure_still_closes_catalog(tmp_path):
         with TestClient(application(tmp_path, cache=cache, catalog=catalog)):
             pass
     assert closed == [True]
+
+
+class ProbedCache(FakeCache):
+    """Double that answers M2's readiness and counter probes."""
+
+    def __init__(self, ready):
+        super().__init__(None)
+        self.is_ready = ready
+
+    def ready(self):
+        return self.is_ready
+
+    def stats_snapshot(self):
+        return {"origin_requests": 4, "peer_requests": 7}
+
+
+@pytest.mark.parametrize("ready", [True, False])
+def test_metrics_report_cache_probes(tmp_path, ready):
+    with TestClient(application(tmp_path, cache=ProbedCache(ready))) as client:
+        metrics = client.get("/admin/metrics").json()
+    assert metrics["cache_ready"] is ready
+    assert metrics["cache_readiness"] == ("ready" if ready else "not_ready")
+    assert metrics["origin_requests"] == 4
+    assert metrics["peer_requests"] == 7
+    assert "cache_readiness" not in metrics["unavailable"]
+    assert "origin_requests" not in metrics["unavailable"]

@@ -107,6 +107,9 @@ class ImageCache:
             "verification_failures": 0,
             "source_errors": 0,
             "misses": 0,
+            # Every outbound request, including 404s and failures.
+            "peer_requests": 0,
+            "origin_requests": 0,
         }
         self.cache_dir.mkdir(parents=True, exist_ok=True)
 
@@ -121,6 +124,15 @@ class ImageCache:
             config.cluster.origin_base_url,
             **kwargs,
         )
+
+    def ready(self) -> bool:
+        """Return whether the cache directory exists and is writable."""
+        return self.cache_dir.is_dir() and os.access(self.cache_dir, os.W_OK | os.X_OK)
+
+    def stats_snapshot(self) -> dict[str, int]:
+        """Return a consistent copy of this process's cache counters."""
+        with self._stats_guard:
+            return dict(self.stats)
 
     def close(self) -> None:
         """Close the HTTP client if this cache created it."""
@@ -146,12 +158,14 @@ class ImageCache:
             image_path = quote(record.id, safe="")
             for peer_id, base_url in self.peer_urls.items():
                 url = f"{base_url}/internal/media/{image_path}/v{record.version}"
+                self._count("peer_requests")
                 path = self._fetch_and_store(record, url, f"peer {peer_id}")
                 if path is not None:
                     self._count("peer_fetches")
                     return ResolvedImage(path, "peer", peer_id)
 
             origin_url = f"{self.origin_base_url}/objects/{quote(record.origin_key, safe='/')}"
+            self._count("origin_requests")
             path = self._fetch_and_store(record, origin_url, "origin")
             if path is not None:
                 self._count("origin_fetches")

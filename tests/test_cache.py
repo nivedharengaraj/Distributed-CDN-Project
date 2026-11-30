@@ -256,3 +256,46 @@ def test_from_config_uses_cluster_addresses(tmp_path):
         assert cache.origin_base_url == ORIGIN
     finally:
         cache.close()
+
+
+def test_request_counters_include_misses_and_failures(tmp_path):
+    record = make_record()
+    network = FakeNetwork({"edge-a": refuse_connection, "origin": serve(b"corrupt")})
+    cache = make_cache(tmp_path, network)
+
+    assert cache.resolve(record) is None
+    stats = cache.stats_snapshot()
+
+    assert stats["peer_requests"] == 2
+    assert stats["origin_requests"] == 1
+    assert stats["origin_fetches"] == 0
+    assert stats["verification_failures"] == 1
+
+
+def test_local_hit_adds_no_request_counts(tmp_path):
+    record = make_record()
+    cache = make_cache(tmp_path, FakeNetwork({"origin": serve(IMAGE)}))
+    cache.resolve(record)
+    before = cache.stats_snapshot()
+
+    cache.resolve(record)
+    after = cache.stats_snapshot()
+
+    assert after["local_hits"] == before["local_hits"] + 1
+    assert after["peer_requests"] == before["peer_requests"]
+    assert after["origin_requests"] == before["origin_requests"]
+
+
+def test_stats_snapshot_is_a_copy(tmp_path):
+    cache = make_cache(tmp_path, FakeNetwork())
+    snapshot = cache.stats_snapshot()
+    snapshot["local_hits"] = 99
+    assert cache.stats["local_hits"] == 0
+
+
+def test_ready_reports_whether_the_cache_directory_is_usable(tmp_path):
+    cache = make_cache(tmp_path, FakeNetwork())
+    assert cache.ready()
+
+    cache.cache_dir.rmdir()
+    assert not cache.ready()

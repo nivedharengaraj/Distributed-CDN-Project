@@ -58,6 +58,13 @@ A successful response confirms application and includes the resulting revision.
 
 M2 can develop against example `ImageRecord` instances. M4 can use fake catalog and cache implementations to wire the routes. The catalog uses PySyncObj's synchronous apply confirmation with a bounded wait.
 
+## M2 cache details
+
+- `ImageCache.from_config(config)` builds the cache from `EdgeConfig`: the cache directory is `runtime/<node>/cache`, peers are the other two `http_url` entries in node-ID order, and the origin URL is `{origin_base_url}/objects/{origin_key}`. `close()` closes the HTTP client the cache created.
+- Each peer or origin request uses a 1 s connect and 5 s read timeout. A peer `404`, connection error, timeout, non-`200` status, or bytes with the wrong size or SHA-256 move on to the next source. The download stops as soon as it exceeds `size_bytes`.
+- Verified bytes are written to a temporary file and moved to `<cache_dir>/<id>/v<version>` atomically. A local hit re-checks size and SHA-256 and re-fetches a damaged entry. IDs and origin keys with path separators, `..`, or absolute paths are rejected before any disk or network access.
+- `ready()` reports whether the cache directory exists and is writable. `stats_snapshot()` returns process-local counters: `local_hits`, `peer_fetches`, `origin_fetches` (successful sources), `peer_requests` and `origin_requests` (every attempt, including misses and failures), `verification_failures`, `source_errors`, and `misses`.
+
 ## FastAPI catalog integration
 
 - Each app process starts one `RaftCatalog` in its lifespan and closes it on shutdown. Run one Uvicorn worker per edge. Importing the app or generating its OpenAPI schema does not start Raft.

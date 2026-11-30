@@ -131,7 +131,7 @@ test('removing a required element from either actual HTML page fails the harness
   }
 });
 
-test('a configured cache is never presented as operationally ready', async () => {
+test('a configured cache without a readiness answer is not presented as ready', async () => {
   const data = {observer_node_id:'edge-a', partial:false, metrics_nodes_observed:1, metrics_nodes_expected:1,
     totals:{gallery_requests:0,image_successes:0,image_failures:0}, nodes:[{node_id:'edge-a',available:true,
     internal:{ready:true,revision:0},admin:{role:'leader',leader_node_id:'edge-a'},
@@ -139,6 +139,19 @@ test('a configured cache is never presented as operationally ready', async () =>
   const {elements} = page('admin.html', async () => response(data));
   await flush();
   assert.equal(elements.get('timings').children[0].children[4].textContent, 'Configured; readiness unverified');
+});
+
+test('dashboard shows the cache readiness probe and origin requests', async () => {
+  for (const [ready, label] of [[true, 'Ready'], [false, 'Not ready']]) {
+    const data = {observer_node_id:'edge-a', partial:false, metrics_nodes_observed:1, metrics_nodes_expected:1,
+      totals:{gallery_requests:0,image_successes:0,image_failures:0}, nodes:[{node_id:'edge-a',available:true,
+      internal:{ready:true,revision:0},admin:{role:'leader',leader_node_id:'edge-a'},
+      metrics:{cache_configured:true,cache_ready:ready,origin_fetches:1,origin_requests:3,latency_ms:{}}}]};
+    const {elements} = page('admin.html', async () => response(data));
+    await flush();
+    assert.equal(elements.get('timings').children[0].children[4].textContent, label);
+    assert.equal(elements.get('metrics').children[0].children[7].textContent, '3');
+  }
 });
 
 test('dashboard clears stale measurements when refresh fails', async () => {
