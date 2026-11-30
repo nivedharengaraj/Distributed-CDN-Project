@@ -2,7 +2,7 @@
 
 **Member 4: Ebube Onuorah**
 
-Member 4 is responsible for developing the FastAPI application routes, gallery frontend, admin dashboard, logging and metrics aggregation, automated application and integration tests, and performance evaluation. This includes implementation, component-level technical decisions, integration and validation within the architecture and requirements agreed by the group. The catalog, cache, shared configuration and deployment components remain with their existing team owners.
+Member 4 owns the FastAPI routes, gallery, admin dashboard, logging and metrics, application and integration tests, and performance evaluation. Interface contracts are in [the implementation agreements](2-implementation.md).
 
 ## Application and cache integration
 
@@ -26,13 +26,13 @@ The application keeps the seven original routes and adds `/admin`, `/admin/metri
 
 The gallery at `/` is self-contained HTML, CSS and JavaScript. It requests `/api/gallery`, displays returned titles and image URLs, identifies the serving node and revision, and handles loading, empty results, refresh, API errors and broken images. Titles are inserted as text, and serving the page requires neither a frontend build nor a Node.js runtime.
 
-The dashboard at `/admin` collects status and process metrics from configured edges through a limited number of concurrent HTTP requests with timeouts. It shows unreachable nodes, missing metrics and totals based on partial coverage. A configured cache is not reported as healthy because the interface has no health probe to establish operational readiness. Admin and internal routes are intended for direct edge access within the existing trusted-network setup.
+The dashboard at `/admin` collects status and process metrics from configured edges through a limited number of concurrent HTTP requests with timeouts. It shows unreachable nodes, missing metrics and totals based on partial coverage. Cache readiness comes from the cache's `ready()` probe. Admin and internal routes are intended for direct edge access within the existing trusted-network setup.
 
 ## Logging and metrics
 
 Request logs use standard Python logging. Lock-protected process counters record completed requests, failures, public image sources and timings. Peer requests have separate counters, so they do not increase public cache-hit counts. Metrics are not replicated and reset when an edge process restarts.
 
-The server's local cache-hit ratio is local hits divided by all public image requests, including failures, and is null before the first request. Successful origin resolutions are counted, but individual origin HTTP attempts are unavailable through the current interface. Latency values appear only after requests have been observed, while overview totals show how many nodes supplied metrics and whether coverage is partial.
+The server's local cache-hit ratio is local hits divided by all public image requests, including failures, and is null before the first request. `origin_fetches` counts successful origin resolutions, and `origin_requests` counts every origin attempt reported by the cache. Latency values appear only after requests have been observed, while overview totals show how many nodes supplied metrics and whether coverage is partial.
 
 ## HTTP evaluation
 
@@ -85,16 +85,12 @@ Use edge-b and edge-c on their respective nodes. Existing HTTP/Raft bind overrid
 
 ## Recorded verification
 
-These results predate the documentation edits. Application and test files remain unchanged, and no tests were rerun for wording changes.
-
 | Build and environment | Recorded result |
 | --- | --- |
 | Main implementation `172099d` plus Member 4, Windows Python 3.10.22 | **100 passed, 1 warning in 18.51s**, no skips |
 | Same implementation/test bytes, Ubuntu 22.04.5 VirtualBox, Python 3.10.12 | **100 passed, 1 warning in 14.40s**, no skips |
 | Standalone frontend checks, Ubuntu Node 22.23.5 | **10 passed**, no failures or skips |
 | Ubuntu dependency, compilation and OpenAPI checks | No broken requirements; compilation passed; 10 application paths |
-| Current implementation on the older stub-only base, Windows | **69 passed, 1 skipped, 1 warning in 9.01s**; real-cache test skips when M2's adapter is absent |
-| Earlier reviewed Ubuntu snapshot | **66 passed, 1 warning in 4.64s**; a separate historical build |
 
 The warning comes from the existing Starlette/httpx TestClient deprecation; dependency pins were preserved. The standalone Node checks overlap the Python wrapper's frontend coverage, so they are not ten additional distinct pytest tests.
 
@@ -102,14 +98,10 @@ Adapter, error and telemetry cases use explicit doubles. Frontend tests execute 
 
 `tests/test_real_delivery.py` uses three independent Uvicorn processes, real Raft catalogs, M2's unchanged cache and a test-only HTTP origin serving staged PNGs. It verifies readiness and catalog convergence, origin-to-local and peer-to-local transitions, exact bytes and versions, no extra origin request for peer/local retrieval, stale publication 409, unknown versions 404, unavailable bytes 503, peer misses 404, actual evaluator requests and all-node dashboard observations. It uses no mock cache, catalog or HTTP transport. Direct admin publication and the test origin do not represent M1's deployed publisher.
 
-The tested source archive is `member4-current-main-test-source.zip`, SHA-256 `0509747b75e8a3ff2b672ef645428667c5dcad99c64ec778f9814164f5f3a41e`. Main `18594a5efde2cd0fe902e3c8fee0b00d81b3a474` adds only a team test report after the tested implementation baseline `172099d0dc761be361a71cbf1ae165c1ea832459`. Later documentation edits change the full source hash but leave implementation and test bytes unchanged. The manifests distinguish these revisions, while the original archives, hashes and logs remain unchanged.
-
-The original reviewed Ubuntu archive has SHA-256 `45d7b13aa612618c4dfd04b68bbfefa34dd449c523e23ceca0e5a5366dd891f1`. All 39 original guest files matched it before and after the separate 100-test verification. The original environment configuration was unchanged. The documentation edits did not access the VM source or environment.
-
 ## Limitations and deployment checks
 
-Image bodies are buffered before success headers, so memory use grows with image size and concurrent requests. Catalog reads are eventually consistent. Metrics are process-local snapshots, reset on restart and may have partial coverage. Individual origin attempt counts and operational cache readiness remain unavailable. The prototype retains its trusted-network assumption; no authentication feature was added.
+Image bodies are buffered before success headers, so memory use grows with image size and concurrent requests. Catalog reads are eventually consistent. Metrics are process-local snapshots, reset on restart and may have partial coverage. The prototype retains its trusted-network assumption; no authentication feature was added.
 
-The Member 4 tests do not establish combined image delivery across three separate VMs, the actual M1 publisher, Nginx browser routing, separate-laptop networking or production performance. [The deployment checklist](7-member-4-integration-checklist.md) records those pending checks. M2's published cache interface has been tested; actual deployment still needs concrete origin/peer settings and cache directories.
+The Member 4 tests do not establish combined image delivery across three separate VMs, the actual M1 publisher, Nginx browser routing, separate-laptop networking or production performance. [The deployment checklist](7-member-4-integration-checklist.md) records those pending checks. Deployment still needs concrete origin and peer addresses and a cache directory per node.
 
-The [Member 4 AI-use record](8-member-4-ai-use.md) describes assistance with explanations, implementation approaches, troubleshooting, debugging, code review, tests and documentation. Member 4 remains responsible for understanding and evaluating the solutions used, while decisions about shared functionality, component responsibilities and integration remain with the project team.
+AI assistance for this component is recorded in the [Member 4 AI-use record](8-member-4-ai-use.md).
